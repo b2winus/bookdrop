@@ -131,13 +131,14 @@ highlights_calibre, calibre_id        ← ExCalibre
 ---
 ## 인용                   ← Bookdrop (기록 창·인용구 추가)
 ## Calibre Highlights     ← ExCalibre
-## 메모                   ← Bookdrop (기록 창)
 ## Supernote Highlights   ← SuperLink
+## 메모                   ← Bookdrop (기록 창)
 ```
 
 - **책 노트 찾는 순서**(세 플러그인 공통): Calibre ID(`calibre_uuid`) → ISBN(ISBN-10·13, 하이픈 무시) → 제목이 정확히 같은 노트가 하나뿐일 때.
+- **자리:** 새 Highlight 섹션은 `## 메모` 바로 위에 생깁니다 (SuperLink 0.7.1, ExCalibre 0.7.2 이상).
 - **서로 고치지 않기:** 각 플러그인은 자기 섹션과 자기 속성만 씁니다. Bookdrop은 다른 플러그인의 섹션(`%% superlink:… %%`, `%% excalibre:… %%` 표시 포함)을 건드리지 않습니다.
-- **책 노트가 없는 책:** SuperLink·ExCalibre가 Bookdrop에 책 노트를 만들어 달라고 할 수 있습니다. ISBN이 있으면 바로 찾고, 없으면 제목이 들어간 검색 창이 열립니다. Calibre ID는 새 노트에 저장됩니다.
+- **책 노트가 없는 책:** SuperLink(0.7.1+)·ExCalibre(0.7.4+)가 Bookdrop에 책 노트를 만들어 달라고 할 수 있습니다. ISBN이 있으면 바로 찾고, 없으면 제목이 들어간 검색 창이 열립니다. Calibre ID는 새 노트에 저장됩니다.
 - **읽는 중으로:** '읽기 전' 책에 Highlight가 처음 들어오면 '읽는 중'으로 바뀝니다(설정 → SuperLink·ExCalibre 연동에서 끌 수 있음).
 - **내 책장:** *Highlight* 보기에서 Highlight가 있는 책과 개수를 볼 수 있습니다. 0.7.0 이전에 만든 책장 파일에는 없으니, 새 이름으로 책장을 한 번 더 만들어 주세요.
 

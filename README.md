@@ -206,13 +206,14 @@ highlights_calibre, calibre_id        ← ExCalibre
 ---
 ## Quotes                 ← Bookdrop (log window, Add a quote)
 ## Calibre Highlights     ← ExCalibre
-## Notes                  ← Bookdrop (log window)
 ## Supernote Highlights   ← SuperLink
+## Notes                  ← Bookdrop (log window)
 ```
 
 - **How the book note is found** (same in all three): Calibre id (`calibre_uuid`) → ISBN (ISBN-10 or -13, hyphens ignored) → the only note with exactly that title.
+- **Placement:** a new Highlights section goes just above `## Notes` (SuperLink 0.7.1, ExCalibre 0.7.2 and later).
 - **No one edits another's part:** each plugin writes only its own section and properties. Bookdrop never touches the other plugins' sections or their `%% superlink:… %%` / `%% excalibre:… %%` markers.
-- **Books without a note:** SuperLink and ExCalibre can ask Bookdrop to create the book note. An ISBN is looked up directly; otherwise the search window opens with the title filled in. The Calibre id is saved in the new note.
+- **Books without a note:** SuperLink (0.7.1+) and ExCalibre (0.7.4+) can ask Bookdrop to create the book note. An ISBN is looked up directly; otherwise the search window opens with the title filled in. The Calibre id is saved in the new note.
 - **Reading:** when a "to read" book gets its first Highlights it becomes "reading" (turn off under *Settings → SuperLink and ExCalibre*).
 - **Bookshelf:** the *Highlights* view lists books with Highlights and their counts. Bookshelves created before 0.7.0 don't have it — create one again under a new name.
 
