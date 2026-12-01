@@ -7,13 +7,47 @@ import { BookLogModal } from "./ui/log-modal";
 import { BookSearchModal } from "./ui/search-modal";
 import { FolderPickModal } from "./ui/folder-suggest";
 import { Book, EnricherId, SearchOptions } from "./types";
-import { ENRICHERS, startingProvider } from "./providers";
+import { ENRICHERS, fallbackOrder, searchBooks, startingProvider } from "./providers";
+import { BookQuery, HubCandidate, findHub, hubCandidate, normalizeIsbn } from "./hub";
 import { enrichBook } from "./enrich";
 import { defaultInsertTemplate, defaultNoteTemplate, isDefaultTemplate, makeFileName, renderTemplate, sanitizeFileName } from "./template";
 import { getLang, setLanguage, t } from "./i18n";
 
+/** What another plugin knows about a book when it asks Bookdrop for the book note. */
+export interface BookNoteRequest extends BookQuery {
+	author?: string;
+}
+
+/**
+ * Used by other plugins (SuperLink, ExCalibre): app.plugins.plugins.bookdrop.api
+ * `version` changes only when something here changes incompatibly.
+ */
+export interface BookdropApi {
+	version: 1;
+	/** Whether a note is a book note (Bookdrop note, or any note with an ISBN). */
+	isBookNote(file: TFile): boolean;
+	/** The book note for a book: Calibre id → ISBN → exact title. Null if there is none. */
+	findBookNote(q: BookQuery): TFile | null;
+	/**
+	 * Returns the book's note, creating it if needed: an ISBN is looked up directly; otherwise
+	 * (or if the ISBN isn't found) the search window opens with the title so the user picks the book.
+	 * The Calibre id, when given, is stored in the new note. Null if the user cancels.
+	 */
+	createBookNote(q: BookNoteRequest, opts?: { open?: boolean }): Promise<TFile | null>;
+	/** Marks a book "reading" (with today as the start date) if it is still "to read" or has no status. */
+	markReading(file: TFile): Promise<boolean>;
+}
+
 export default class BookdropPlugin extends Plugin {
 	settings!: BookdropSettings;
+
+	readonly api: BookdropApi = {
+		version: 1,
+		isBookNote: (file) => this.hubCandidate(file) !== null,
+		findBookNote: (q) => this.findBookNote(q),
+		createBookNote: (q, opts) => this.ensureBookNote(q, opts?.open ?? false),
+		markReading: (file) => this.markReading(file),
+	};
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
@@ -220,27 +254,114 @@ export default class BookdropPlugin extends Plugin {
 	}
 
 	async createBookNote(book: Book): Promise<void> {
+		const r = await this.writeBookNote(book);
+		if (!r) return;
+		if (r.existed) {
+			new Notice(t("notice.exists", { name: r.file.basename }));
+			await this.app.workspace.getLeaf(false).openFile(r.file);
+			return;
+		}
+		new Notice(t("notice.created", { name: r.file.basename }));
+		if (this.settings.openAfterCreate) {
+			await this.app.workspace.getLeaf(false).openFile(r.file);
+		}
+		if (this.settings.logAfterCreate) this.openLog(r.file);
+	}
+
+	/** Writes the book note (or finds the file already at its path). Null if the folder choice was cancelled. */
+	private async writeBookNote(book: Book): Promise<{ file: TFile; existed: boolean } | null> {
 		const folder = this.settings.askFolderEachTime ? await this.pickFolder() : this.settings.folder.trim();
-		if (folder === null) return; // 폴더 선택 취소
+		if (folder === null) return null; // 폴더 선택 취소
 		if (folder) await this.ensureFolder(folder);
 
 		const fileName = makeFileName(this.settings.fileNameTemplate, book);
 		const path = normalizePath(folder ? `${folder}/${fileName}.md` : `${fileName}.md`);
-
 		const existing = this.app.vault.getAbstractFileByPath(path);
-		if (existing instanceof TFile) {
-			new Notice(t("notice.exists", { name: existing.basename }));
-			await this.app.workspace.getLeaf(false).openFile(existing);
-			return;
-		}
+		if (existing instanceof TFile) return { file: existing, existed: true };
 
 		const content = renderTemplate(this.noteTemplate(), book, { status: statusLabel(this.settings, this.settings.defaultStatus) });
-		const file = await this.app.vault.create(path, content);
-		new Notice(t("notice.created", { name: file.basename }));
-		if (this.settings.openAfterCreate) {
-			await this.app.workspace.getLeaf(false).openFile(file);
+		return { file: await this.app.vault.create(path, content), existed: false };
+	}
+
+	// ── Book notes as the hub for SuperLink and ExCalibre ─────────
+
+	private hubCandidate(file: TFile): HubCandidate<TFile> | null {
+		const fm = this.app.metadataCache.getFileCache(file)?.frontmatter;
+		return hubCandidate(file, file.path, file.basename, fm, this.settings.folder);
+	}
+
+	findBookNote(q: BookQuery): TFile | null {
+		const candidates: HubCandidate<TFile>[] = [];
+		for (const f of this.app.vault.getMarkdownFiles()) {
+			const c = this.hubCandidate(f);
+			if (c) candidates.push(c);
 		}
-		if (this.settings.logAfterCreate) this.openLog(file);
+		return findHub(q, candidates)?.file ?? null;
+	}
+
+	/** The book note for another plugin: an existing one, or a new one made from Bookdrop's search. */
+	async ensureBookNote(q: BookNoteRequest, open: boolean): Promise<TFile | null> {
+		const found = this.findBookNote(q);
+		if (found) return found;
+
+		const book = (await this.lookupIsbn(q.isbn)) ?? (await this.askForBook(q));
+		if (!book) return null;
+		const r = await this.writeBookNote(await this.completeBook(book));
+		if (!r) return null;
+		const uuid = q.calibreUuid?.trim();
+		if (uuid) {
+			await this.app.fileManager.processFrontMatter(r.file, (fm: Record<string, unknown>) => {
+				if (!fm["calibre_uuid"]) fm["calibre_uuid"] = uuid;
+			});
+		}
+		if (!r.existed) new Notice(t("notice.created", { name: r.file.basename }));
+		if (open) await this.app.workspace.getLeaf(false).openFile(r.file);
+		return r.file;
+	}
+
+	/** The book with this ISBN from the user's sources (first source that has it), or null. */
+	private async lookupIsbn(raw: string | undefined): Promise<Book | null> {
+		const isbn = normalizeIsbn(raw);
+		if (!isbn) return null;
+		const opts = this.searchOptions();
+		const first = startingProvider(this.settings.defaultProvider, opts);
+		for (const p of [first, ...fallbackOrder(first, isbn, opts)]) {
+			try {
+				const hit = (await searchBooks(p, isbn, opts)).find((b) => normalizeIsbn(b.isbn13) === isbn || normalizeIsbn(b.isbn10) === isbn);
+				if (hit) return hit;
+			} catch (e) {
+				console.warn(`[Bookdrop] ${p} ISBN lookup failed:`, e);
+			}
+		}
+		return null;
+	}
+
+	/** Opens the search window with the title (and author) filled in; resolves to the chosen book or null. */
+	private askForBook(q: BookNoteRequest): Promise<Book | null> {
+		const query = [q.title, q.author].filter((s) => s?.trim()).join(" ").trim() || (q.isbn ?? "");
+		return new Promise((resolve) => {
+			const options = this.searchOptions();
+			new BookSearchModal(this.app, {
+				initialQuery: query,
+				title: t("modal.titleFor", { title: q.title?.trim() || query }),
+				provider: startingProvider(this.settings.defaultProvider, options),
+				fallbackToOther: this.settings.fallbackToOther,
+				options,
+				onChoose: (book) => resolve(book),
+				onCancel: () => resolve(null),
+			}).open();
+		});
+	}
+
+	/** "To read" (or no status) → "reading". Never changes a finished or stopped book. */
+	async markReading(file: TFile): Promise<boolean> {
+		if (!this.settings.readingOnHighlight || !this.hubCandidate(file)) return false;
+		const raw: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.[PROP.status];
+		const blank = raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "");
+		// A status Bookdrop doesn't recognise is the user's own word: leave it alone.
+		if (!blank && readStatus(this.app, file, this.settings) !== "toRead") return false;
+		await this.app.fileManager.processFrontMatter(file, (fm: Record<string, unknown>) => applyStatus(fm, this.settings, "reading"));
+		return true;
 	}
 
 	/** 폴더 선택 창을 띄워 경로를 돌려준다. 취소하면 null */

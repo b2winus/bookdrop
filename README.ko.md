@@ -117,6 +117,45 @@
 
 **네트워크 사용:** 검색어나 고른 책의 ISBN을 사용하는 소스에만 보냅니다(`dapi.kakao.com`, `www.aladin.co.kr`, `www.googleapis.com`, `openlibrary.org`). 각 소스는 **정보 보강** 설정에서 끌 수 있습니다. API 키는 보관소 안의 플러그인 `data.json`에만 저장되고, 사용 기록은 어디에도 보내지 않습니다.
 
+## SuperLink·ExCalibre와 함께 쓰기
+
+**한 권의 책 = Bookdrop 책 노트 하나.** Supernote에서 읽었든(SuperLink) Calibre에서 읽었든(ExCalibre), Highlight는 같은 책 노트로 모이고 책 정보와 독서 기록은 Bookdrop이 맡습니다.
+
+```markdown
+---
+title, author, isbn, cover …          ← Bookdrop
+status, started, finished, rating …   ← Bookdrop (독서 기록)
+calibre_uuid                          ← Calibre 책의 ID (세 플러그인이 같이 씀)
+highlights_supernote, superlink_book  ← SuperLink
+highlights_calibre, calibre_id        ← ExCalibre
+---
+## 인용                   ← Bookdrop (기록 창·인용구 추가)
+## Calibre Highlights     ← ExCalibre
+## 메모                   ← Bookdrop (기록 창)
+## Supernote Highlights   ← SuperLink
+```
+
+- **책 노트 찾는 순서**(세 플러그인 공통): Calibre ID(`calibre_uuid`) → ISBN(ISBN-10·13, 하이픈 무시) → 제목이 정확히 같은 노트가 하나뿐일 때.
+- **서로 고치지 않기:** 각 플러그인은 자기 섹션과 자기 속성만 씁니다. Bookdrop은 다른 플러그인의 섹션(`%% superlink:… %%`, `%% excalibre:… %%` 표시 포함)을 건드리지 않습니다.
+- **책 노트가 없는 책:** SuperLink·ExCalibre가 Bookdrop에 책 노트를 만들어 달라고 할 수 있습니다. ISBN이 있으면 바로 찾고, 없으면 제목이 들어간 검색 창이 열립니다. Calibre ID는 새 노트에 저장됩니다.
+- **읽는 중으로:** '읽기 전' 책에 Highlight가 처음 들어오면 '읽는 중'으로 바뀝니다(설정 → SuperLink·ExCalibre 연동에서 끌 수 있음).
+- **내 책장:** *Highlight* 보기에서 Highlight가 있는 책과 개수를 볼 수 있습니다. 0.7.0 이전에 만든 책장 파일에는 없으니, 새 이름으로 책장을 한 번 더 만들어 주세요.
+
+<details>
+<summary>개발자용: Bookdrop API</summary>
+
+```ts
+const bd = app.plugins.plugins.bookdrop?.api;
+if (bd?.version === 1) {
+  bd.findBookNote({ calibreUuid, isbn, title });              // TFile | null
+  await bd.createBookNote({ isbn, title, author, calibreUuid }); // TFile | null (사용자가 취소하면 null)
+  await bd.markReading(file);                                 // 바꿨으면 true
+  bd.isBookNote(file);                                        // boolean
+}
+```
+`version`이 다르면 연동 기능만 끄고 각자 동작하면 됩니다.
+</details>
+
 ## 개발
 
 ```bash

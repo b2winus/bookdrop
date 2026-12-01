@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- **Works with SuperLink and ExCalibre:** the Bookdrop book note is the one place for a book. SuperLink (Supernote) and ExCalibre (Calibre) write their Highlights into their own sections of it; Bookdrop never edits those sections.
+- **API for other plugins** (`app.plugins.plugins.bookdrop.api`, `version: 1`): find a book note (Calibre id → ISBN → exact title), create one from an ISBN or a title, and mark a book "reading".
+- Books those plugins ask for are created with Bookdrop's template and search; an ISBN is looked up directly, otherwise the search window opens with the title filled in. The Calibre id is saved in the new note.
+- New setting: mark a "to read" book "reading" when Highlights arrive (on by default). Settings also show whether SuperLink and ExCalibre are running.
+- Bookshelf view: new *Highlights* view with the `highlights_supernote` and `highlights_calibre` counts (for bookshelves created from now on).
+
 ## 0.6.1
 
 - Log window: the rating row no longer shifts while you hover or pick stars. The value next to the stars is shown as a number (e.g. `4.5 / 5`) in a fixed-width space.

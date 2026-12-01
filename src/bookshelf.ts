@@ -8,8 +8,8 @@ import { PROP, ReadingStatus, StatusLabels, statusLabel } from "./reading";
  */
 
 const VIEW_NAMES = {
-	ko: { all: "전체", reading: "읽는 중", thisYear: "올해 읽은 책", finished: "다 읽은 책", toRead: "읽을 책" },
-	en: { all: "All books", reading: "Reading", thisYear: "Read this year", finished: "Finished", toRead: "To read" },
+	ko: { all: "전체", reading: "읽는 중", thisYear: "올해 읽은 책", finished: "다 읽은 책", toRead: "읽을 책", highlights: "Highlight" },
+	en: { all: "All books", reading: "Reading", thisYear: "Read this year", finished: "Finished", toRead: "To read", highlights: "Highlights" },
 };
 
 /** A YAML single-quoted scalar. */
@@ -20,6 +20,22 @@ function yamlQuote(s: string): string {
 /** A Bases expression comparing the status property to a label. */
 function statusIs(labels: StatusLabels, status: ReadingStatus): string {
 	return yamlQuote(`${PROP.status} == ${JSON.stringify(statusLabel(labels, status))}`);
+}
+
+/** Highlight counts that SuperLink (Supernote) and ExCalibre (Calibre) keep in the book note. */
+export const HIGHLIGHT_PROPS = ["highlights_supernote", "highlights_calibre"] as const;
+
+/** Books with Highlights from Supernote or Calibre. */
+function highlightsTable(name: string): string {
+	return [
+		`  - type: table`,
+		`    name: ${yamlQuote(name)}`,
+		`    filters:`,
+		`      or:`,
+		...HIGHLIGHT_PROPS.map((p) => `        - ${yamlQuote(`${p} > 0`)}`),
+		`    order:`,
+		...["file.name", "author", PROP.status, ...HIGHLIGHT_PROPS].map((o) => `      - ${o}`),
+	].join("\n");
 }
 
 export function bookshelfBase(folder: string, labels: StatusLabels): string {
@@ -61,6 +77,7 @@ export function bookshelfBase(folder: string, labels: StatusLabels): string {
 		]),
 		table(names.finished, ["file.name", "author", PROP.started, PROP.finished, PROP.stars, PROP.oneLiner], [statusIs(labels, "finished")]),
 		table(names.toRead, ["file.name", "author", "publisher", PROP.pages], [statusIs(labels, "toRead")]),
+		highlightsTable(names.highlights),
 		"",
 	].join("\n");
 }

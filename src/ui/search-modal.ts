@@ -10,6 +10,10 @@ export interface SearchModalConfig {
 	options: SearchOptions;
 	/** 사용자가 책을 고르면 호출 */
 	onChoose: (book: Book) => void | Promise<void>;
+	/** Called when the window closes without a choice */
+	onCancel?: () => void;
+	/** Window title instead of the usual one (e.g. when another plugin asks for a book note) */
+	title?: string;
 }
 
 /**
@@ -26,6 +30,7 @@ export class BookSearchModal extends Modal {
 	private results: Book[] = [];
 	private selected = -1;
 	private searching = false;
+	private chosen = false;
 
 	constructor(app: App, cfg: SearchModalConfig) {
 		super(app);
@@ -36,7 +41,7 @@ export class BookSearchModal extends Modal {
 	onOpen(): void {
 		const { contentEl } = this;
 		this.modalEl.addClass("bookdrop-modal");
-		this.titleEl.setText(t("modal.title"));
+		this.titleEl.setText(this.cfg.title ?? t("modal.title"));
 
 		const bar = contentEl.createDiv({ cls: "bookdrop-search-bar" });
 		this.input = new TextComponent(bar);
@@ -65,6 +70,7 @@ export class BookSearchModal extends Modal {
 
 	onClose(): void {
 		this.contentEl.empty();
+		if (!this.chosen) this.cfg.onCancel?.();
 	}
 
 	private onKey(e: KeyboardEvent): void {
@@ -161,6 +167,7 @@ export class BookSearchModal extends Modal {
 	}
 
 	private async choose(book: Book): Promise<void> {
+		this.chosen = true;
 		this.close();
 		try {
 			await this.cfg.onChoose(book);

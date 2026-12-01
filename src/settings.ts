@@ -58,6 +58,8 @@ export interface BookdropSettings {
 	logAfterCreate: boolean;
 	/** Status for new notes and the log window's starting choice */
 	defaultStatus: ReadingStatus;
+	/** SuperLink/ExCalibre may mark a "to read" book "reading" when its first Highlights arrive */
+	readingOnHighlight: boolean;
 }
 
 /** Settings key for each enrichment source toggle. */
@@ -97,6 +99,7 @@ export const DEFAULT_SETTINGS: BookdropSettings = {
 	bookshelfName: "",
 	logAfterCreate: true,
 	defaultStatus: "toRead",
+	readingOnHighlight: true,
 };
 
 type SettingsKey = keyof BookdropSettings;
@@ -348,7 +351,30 @@ export class BookdropSettingTab extends PluginSettingTab {
 			],
 		};
 
-		return [general, search, keys, enrich, reading, newNote, currentNote, variables];
+		const linked: SettingDefinitionGroup = {
+			type: "group",
+			heading: t("set.linkGroup"),
+			items: [
+				{
+					name: t("set.linkStatus"),
+					desc: createFragment((f) => {
+						f.appendText(t("set.linkStatusDesc"));
+						const ul = f.createEl("ul", { cls: "bookdrop-link-list" });
+						for (const [id, name] of [["superlink", "SuperLink"], ["excalibre", "ExCalibre"]]) {
+							const v = this.linkedPluginVersion(id);
+							ul.createEl("li", { text: v ? t("set.linkFound", { name, version: v }) : t("set.linkMissing", { name }) });
+						}
+					}),
+				},
+				{
+					name: t("set.readingOnHighlight"),
+					desc: t("set.readingOnHighlightDesc"),
+					control: { type: "toggle", key: "readingOnHighlight" },
+				},
+			],
+		};
+
+		return [general, search, keys, enrich, reading, linked, newNote, currentNote, variables];
 	}
 
 	// ── Custom rows ─────────────────────────
@@ -411,6 +437,12 @@ export class BookdropSettingTab extends PluginSettingTab {
 	}
 
 	// ── Fallback for Obsidian < 1.13 ────────
+
+	/** Version of another installed and enabled plugin, or "" if it isn't running. */
+	private linkedPluginVersion(id: string): string {
+		const plugins = (this.app as unknown as { plugins?: { plugins?: Record<string, { manifest?: { version?: string } } | undefined> } }).plugins?.plugins;
+		return plugins?.[id]?.manifest?.version ?? "";
+	}
 
 	display(): void {
 		this.renderAll();

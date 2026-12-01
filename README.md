@@ -192,6 +192,45 @@ Run the reading commands from the command palette (or give them hotkeys) while a
 - **Quotes** go under the *Quotes* heading (also configurable), each with its page: `> quote` / `> — p. 23`. Select text first to use it as the quote.
 - **Bookshelf view:** *Create bookshelf view* (or the button in settings) asks for a file name — *Bookshelf* by default, or anything you like — and creates that `.base` file in your book folder. The name is remembered for next time; if the file already exists, it is opened. It includes notes tagged `#book` or in the book folder. Bases needs Obsidian 1.9 or later.
 
+## Using with SuperLink and ExCalibre
+
+**One book = one Bookdrop note.** Whether you read on a Supernote (SuperLink) or in Calibre (ExCalibre), Highlights land in the same book note, and Bookdrop keeps the book details and reading log.
+
+```markdown
+---
+title, author, isbn, cover …          ← Bookdrop
+status, started, finished, rating …   ← Bookdrop (reading log)
+calibre_uuid                          ← the Calibre book id (shared by all three)
+highlights_supernote, superlink_book  ← SuperLink
+highlights_calibre, calibre_id        ← ExCalibre
+---
+## Quotes                 ← Bookdrop (log window, Add a quote)
+## Calibre Highlights     ← ExCalibre
+## Notes                  ← Bookdrop (log window)
+## Supernote Highlights   ← SuperLink
+```
+
+- **How the book note is found** (same in all three): Calibre id (`calibre_uuid`) → ISBN (ISBN-10 or -13, hyphens ignored) → the only note with exactly that title.
+- **No one edits another's part:** each plugin writes only its own section and properties. Bookdrop never touches the other plugins' sections or their `%% superlink:… %%` / `%% excalibre:… %%` markers.
+- **Books without a note:** SuperLink and ExCalibre can ask Bookdrop to create the book note. An ISBN is looked up directly; otherwise the search window opens with the title filled in. The Calibre id is saved in the new note.
+- **Reading:** when a "to read" book gets its first Highlights it becomes "reading" (turn off under *Settings → SuperLink and ExCalibre*).
+- **Bookshelf:** the *Highlights* view lists books with Highlights and their counts. Bookshelves created before 0.7.0 don't have it — create one again under a new name.
+
+<details>
+<summary>For developers: the Bookdrop API</summary>
+
+```ts
+const bd = app.plugins.plugins.bookdrop?.api;
+if (bd?.version === 1) {
+  bd.findBookNote({ calibreUuid, isbn, title });              // TFile | null
+  await bd.createBookNote({ isbn, title, author, calibreUuid }); // TFile | null (null if the user cancels)
+  await bd.markReading(file);                                 // true if changed
+  bd.isBookNote(file);                                        // boolean
+}
+```
+If `version` doesn't match, turn off just the linking and keep working on your own.
+</details>
+
 ## Installation
 
 **From Community Plugins:** Settings → Community plugins → Browse → search for **Bookdrop**.
